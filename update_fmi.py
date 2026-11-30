@@ -127,7 +127,7 @@ def update_catalog(app_host, csc_catalog_client):
         collection.extent = fmi_collection.extent
         collection_dict = collection.to_dict()
         converted_collection = convert_json_to_geoserver(collection_dict)
-        request_point = f"collections/{collection.id}/"
+        request_point = f"collections/{collection.id}"
 
         r = session.put(urljoin(app_host, request_point), headers=log_headers, json=converted_collection)
         r.raise_for_status()
