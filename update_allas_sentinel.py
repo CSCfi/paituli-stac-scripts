@@ -12,29 +12,28 @@ from datetime import datetime
 from shapely.geometry import box, mapping
 from pystac.extensions.eo import EOExtension
 from pystac.extensions.projection import ProjectionExtension
+from rasterio.errors import RasterioIOError
 
 from utils.json_convert import convert_json_to_geoserver
-from utils.allas_sentinel import get_sentinel2_bands, init_client, get_buckets, transform_crs, get_crs, get_metadata_content, get_metadata_from_xml
+from utils.allas_sentinel import get_sentinel2_bands, init_client, get_buckets, transform_crs, get_granule_metadata, get_metadata_content, get_metadata_from_xml
 
-def make_item(uri, metadatacontent, crs_metadata):
+def make_item(uri, metadatacontent, granule_metadata):
     """
         uri: The SAFE ID of the item (currently URL of the image, could be changes to SAFE later)
         metadatacontent: Metadata dict got from get_metadata_content()
-        crs_metadata: CRS metadata dict containing CRS string and shapes for different resolutions from get_crs()
+        granule_metadata: GRANULE metadata dict containing CRS string, shapes and geopositions for different resolutions from get_granule_metadata()
     """
     params = {}
-
     if re.match(r".+?\d{4}/S2(A|B)", uri):
         params['id'] = uri.split("/")[5].split('.')[0]
     else:
         params['id'] = uri.split('/')[4].split('.')[0]
     
     with rasterio.open(uri) as src:
-        item_transform = src.transform
         # as lat,lon
-        params['bbox'] = transform_crs(list([src.bounds]),crs_metadata['CRS'])
+        params['bbox'] = transform_crs(list([src.bounds]), granule_metadata['CRS'])
         params['geometry'] = mapping(box(*params['bbox']))
-            
+
     mtddict = get_metadata_from_xml(metadatacontent)
 
     # Datetime from filename
@@ -51,8 +50,8 @@ def make_item(uri, metadatacontent, crs_metadata):
     params['properties']['instrument'] = 'msi'
     params['properties']['constellation'] = 'sentinel-2'
     params['properties']['mission'] = 'copernicus'
-    params['properties']['proj:epsg'] = int(crs_metadata['CRS'])
-    params['properties']['gsd'] = 10
+    params['properties']['proj:epsg'] = int(granule_metadata['CRS'])
+    params['properties']['gsd'] = 10.0
 
     stacItem = pystac.Item(**params)
 
@@ -60,17 +59,17 @@ def make_item(uri, metadatacontent, crs_metadata):
     eo_ext = EOExtension.ext(stacItem, add_if_missing=True)
     eo_ext.bands = [s2_bands[band]['band'] for band in s2_bands]
     proj_ext = ProjectionExtension.ext(stacItem, add_if_missing=True)
-    proj_ext.apply(epsg = int(crs_metadata['CRS']), transform = item_transform)
+    proj_ext.apply(epsg = int(granule_metadata['CRS']), transform = granule_metadata['transforms']['10'])
 
     return stacItem
 
-def add_asset(stacItem, uri, crsmetadata=None, thumbnail=False):
+def add_asset(stacItem, uri, granule_metadata=None, thumbnail=False):
 
     """ 
         Adds an asset to the STAC Item based on whether the asset is a thumbnail or an image. 
         stacItem: stac.Item object
         uri: Image URL
-        crsmetadata: CRS metadata dict containing CRS string and shapes for different resolutions from get_crs()
+        granule_metadata: Granule metadata dict containing CRS string, shapes and transform for different resolutions from get_granule_metadata()
         thumbnail: Boolean value indicating if the asset is a thumbnail or not
     """
 
@@ -85,13 +84,15 @@ def add_asset(stacItem, uri, crsmetadata=None, thumbnail=False):
             media_type=pystac.MediaType.JPEG2000,
             roles=["data"],
             extra_fields= {
-                'gsd': int(resolution),
-                'proj:shape': crsmetadata['shapes'][resolution],
+                'gsd': float(resolution),
+                'proj:shape': granule_metadata['shapes'][resolution],
+                'proj:transform': granule_metadata['transforms'][resolution]
             }
         )
         if band in s2_bands:
             asset_eo_ext = EOExtension.ext(asset)
             asset_eo_ext.bands = [s2_bands[band]["band"]]
+
         stacItem.add_asset(
             key=full_bandname,
             asset=asset
@@ -110,32 +111,36 @@ def add_asset(stacItem, uri, crsmetadata=None, thumbnail=False):
                 media_type=pystac.MediaType.JPEG2000,
                 roles=["data"],
                 extra_fields= {
-                    'gsd': int(resolution),
-                    'proj:shape': crsmetadata['shapes'][resolution],
+                    'gsd': float(resolution),
+                    'proj:shape': granule_metadata['shapes'][resolution],
+                    'proj:transform': granule_metadata['transforms'][resolution]
                 }
         )
         if band in s2_bands:
             asset_eo_ext = EOExtension.ext(asset)
             asset_eo_ext.bands = [s2_bands[band]["band"]]
+
         stacItem.add_asset(
             key=full_bandname, 
             asset=asset
         )
 
     else: # If the asset is a thumbnail image
-        with rasterio.open(uri) as src:
-            shape = src.shape
+        # Thumbnail is always 343 x 343
+        # with rasterio.open(uri) as src:
+        #     shape = src.shape
 
-        full_bandname = uri.split('/')[-1].split('_')[-1].split('.')[0]
+        media_type = pystac.MediaType.JPEG2000 if uri.endswith('jp2') else pystac.MediaType.JPEG
         asset = pystac.Asset(
                 href=uri,
                 title="Thumbnail image",
-                media_type=pystac.MediaType.JPEG2000,
+                media_type=media_type,
                 roles=["thumbnail"],
                 extra_fields= {
-                    'proj:shape': shape,
+                    'proj:shape': (343, 343),
                 }
         )
+
         stacItem.add_asset(
             key="thumbnail", 
             asset=asset
@@ -165,12 +170,14 @@ def update_catalog(app_host, csc_collection):
         # Usual list_objects_v2 function only lists up to 1000 objects so pagination is needed when using a client
         paginator = s3_client.get_paginator('list_objects_v2')
         pages = paginator.paginate(Bucket=bucket)
-        bucketcontents = [x['Key'] for page in pages for x in page['Contents']]
-
+        # Get content keys that are not empty
+        bucketcontents = [key for key in pages.search('Contents[].Key') if key is not None]
+        
         # Gather needed contents into different lists containing filenames
         bucketcontent_jp2 = [x for x in bucketcontents if x.endswith('jp2')]
         bucketcontent_mtd = [x for x in bucketcontents if x.endswith('MTD_MSIL2A.xml')]
         bucketcontent_crs = [x for x in bucketcontents if x.endswith('MTD_TL.xml')]
+        bucketcontent_jpg = [x for x in bucketcontents if x.endswith('-ql.jpg')]
 
         exclude = {'index.html'}
         listofsafes = list(set(list(map(lambda x: x.split('/')[0], bucketcontents))) - exclude)
@@ -189,21 +196,24 @@ def update_catalog(app_host, csc_collection):
                 continue
 
             metadatafile = ''.join((x for x in bucketcontent_mtd if safename in x))
-            crsmetadatafile = ''.join((x for x in bucketcontent_crs if safename in x))
-            if not metadatafile or not crsmetadatafile:
-                # If there is no metadatafile or CRS-metadatafile, the SAFE does not include data relevant to the script
+            granule_metadatafile = ''.join((x for x in bucketcontent_crs if safename in x))
+            if not metadatafile or not granule_metadatafile:
+                # If there is no metadatafile or Granule-metadatafile, the SAFE does not include data relevant to the script
                 continue
             # THIS FAILS WITH FOLDER BUCKETS
-            safecrs_metadata = get_crs(get_metadata_content(bucket, crsmetadatafile, s3_client))
+            safe_granule_metadata = get_granule_metadata(get_metadata_content(bucket, granule_metadatafile, s3_client))
             
             # only jp2 that are image bands
             jp2images = [x for x in bucketcontent_jp2 if safename in x and 'IMG_DATA' in x]
             # if there are no jp2 imagefiles in the bucket, continue to the next bucket
             if not jp2images:
                 continue
-
-            # jp2 that are preview images
-            previewimage = next(x for x in bucketcontent_jp2 if safename in x and 'PVI' in x)
+            
+            if bucketcontent_jpg:
+                previewimage = next(x for x in bucketcontent_jpg if safename in x)
+            else:
+                # jp2 that are preview images
+                previewimage = next(x for x in bucketcontent_jp2 if safename in x and 'PVI' in x)
             metadatacontent = get_metadata_content(bucket, metadatafile, s3_client)
             
             for image in jp2images:
@@ -212,13 +222,19 @@ def update_catalog(app_host, csc_collection):
 
                 # Get the item if it's added during the update, if None, the item is made and preview image added
                 if safename not in items_to_add:
-                    item = make_item(uri, metadatacontent, safecrs_metadata)
+                    try: # Non-public items won't be able to be made -> skip them
+                        item = make_item(uri, metadatacontent, safe_granule_metadata)
+                    except RasterioIOError:
+                        print(f"Private bucket {safename}:\n  URL {uri}")
+                        break
+                    print(f"Adding {safename}")
                     items_to_add[safename] = item
                     csc_collection.add_item(item)
+                    add_asset(item, uri, safe_granule_metadata)
                     add_asset(item, 'https://a3s.fi/' + bucket + '/' + previewimage, None, True)
                 else:
                     item = items_to_add[safename]
-                    add_asset(item, uri, safecrs_metadata)
+                    add_asset(item, uri, safe_granule_metadata)
 
     for item in items_to_add:
         item_dict = items_to_add[item].to_dict()
@@ -226,14 +242,14 @@ def update_catalog(app_host, csc_collection):
         request_point = f"collections/{csc_collection.id}/products"
         r = session.post(urljoin(app_host, request_point), headers=log_headers, json=converted_item)
         r.raise_for_status()
-    
+        
     if items_to_add:
         print(f" + Number of items added: {len(items_to_add)}")
         # Update the extents from the Allas Items
         csc_collection.update_extent_from_items()
         collection_dict = csc_collection.to_dict()
         converted_collection = convert_json_to_geoserver(collection_dict)
-        request_point = f"collections/{csc_collection.id}/"
+        request_point = f"collections/{csc_collection.id}"
 
         r = session.put(urljoin(app_host, request_point), headers=log_headers, json=converted_collection)
         r.raise_for_status()
