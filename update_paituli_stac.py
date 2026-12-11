@@ -371,7 +371,7 @@ def update_catalog_collection(app_host: str, csc_catalog_client: pystac_client.C
             csc_collection.update_extent_from_items()
             collection_dict = csc_collection.to_dict()
             converted_collection = convert_json_to_geoserver(collection_dict)
-            request_point = f"collections/{csc_collection.id}/"
+            request_point = f"collections/{csc_collection.id}"
 
             r = session.put(urljoin(app_host, request_point), headers=log_headers, json=converted_collection)
             r.raise_for_status()

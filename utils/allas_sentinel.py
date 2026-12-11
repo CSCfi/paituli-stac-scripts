@@ -1,6 +1,7 @@
 import boto3
 import re
 import pandas as pd
+from affine import Affine
 from itertools import chain
 from xml.dom import minidom
 from pystac.extensions.eo import Band
@@ -109,25 +110,43 @@ def transform_crs(bounds, crs_string):
         
     return bounds_transformed
 
-def get_crs(crsmetadatafile) -> dict:
+def get_granule_metadata(granule_metadatafile) -> dict:
 
     """
-        crsmetadatafile: The decoded content from the SAFEs CRS metadatafile
+        granule_metadatafile: The decoded content from the SAFEs GRANULE metadatafile
     """
 
-    # Get CRS and resolution sizes from crsmetadatafile
-    with minidom.parseString(crsmetadatafile) as doc:
+    # Get CRS, resolution sizes, and geopositions from granule_metadatafile
+    with minidom.parseString(granule_metadatafile) as doc:
         crsstring = get_xml_content(doc, 'HORIZONTAL_CS_CODE').split(':')[-1]
         sizes = doc.getElementsByTagName('Size')
-        crsmetadata = { 
+        geopositions = doc.getElementsByTagName('Geoposition')
+        granule_metadata = { 
             'CRS': crsstring,
-            'shapes': {}
+            'shapes': {},
+            'geopositions': {},
+            'transforms': {},
         }
         for size in sizes:
             resolution = size.getAttribute('resolution')
-            crsmetadata['shapes'][resolution] = (int(get_xml_content(size, 'NROWS')), int(get_xml_content(size, 'NCOLS')))
+            granule_metadata['shapes'][resolution] = (int(get_xml_content(size, 'NROWS')), int(get_xml_content(size, 'NCOLS')))
+        for pos in geopositions:
+            resolution = pos.getAttribute('resolution')
+            ulx = int(get_xml_content(pos, 'ULX'))
+            uly = int(get_xml_content(pos, 'ULY'))
+            xdim = int(get_xml_content(pos, 'XDIM'))
+            ydim = int(get_xml_content(pos, 'YDIM'))
+            granule_metadata['geopositions'][resolution] = {
+                'ULX': ulx, 
+                'ULY': uly,
+                'XDIM': xdim,
+                'YDIM': ydim
+            }
+            granule_metadata['transforms'][resolution] = Affine(
+                xdim, 0.0, ulx, 0.0, ydim, uly
+            )
 
-    return crsmetadata
+    return granule_metadata
 
 def get_xml_content(doc, tagname):
 
