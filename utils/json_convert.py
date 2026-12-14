@@ -83,13 +83,14 @@ def convert_json_to_geoserver(json_content):
                 "eop:identifier": content["id"],
                 "eop:parentIdentifier": content["collection"],
                 "crs": content["properties"]["proj:epsg"],
-                "projTransform": content["properties"]["proj:transform"],
                 "assets": content["assets"]
             }
         }
 
-        # Add Cloud Cover, GSD, and Thumbnail if present
+        # Add Cloud Cover, proj:transform GSD, and Thumbnail if present
         if "eo:cloud_cover" in content["properties"]: new_json["properties"]["opt:cloudCover"] = int(content["properties"]["eo:cloud_cover"])
+        if "proj:transform" in content["properties"]: new_json["properties"]["projTransform"] = content["properties"]["proj:transform"]
+
         if "thumbnail" in content["links"]: new_json["properties"]["thumbnailURL"] = content["links"]["thumbail"]["href"]
         if "gsd" in content["properties"]:
             new_json["properties"]["eop:resolution"] = content["properties"]["gsd"]
