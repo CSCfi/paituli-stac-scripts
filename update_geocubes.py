@@ -6,6 +6,7 @@ import pandas as pd
 import re
 import time
 import getpass
+import configparser
 import argparse
 import pystac_client
 from bs4 import BeautifulSoup
@@ -193,21 +194,23 @@ def update_catalog(app_host, csc_catalog_client):
 if __name__ == "__main__":
 
     """
-    The first check for REST API password is from a password file. 
-    If a password file is not found, the script prompts the user to give a password through CLI
+    The first check for REST API password is from a config file. 
+    If a config file is not found, the script prompts the user to give a password through CLI
     """
-    pw_filename = '../passwords.txt'
+    config_filename = '../data_update_config.ini'
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", type=str, help="Hostname of the selected STAC API", required=True)
     
     args = parser.parse_args()
 
+    config = configparser.ConfigParser(interpolation=None)
     try:
-        pw_file = pd.read_csv(pw_filename, header=None)
-        pwd = pw_file.at[0,0]
+        with open(config_filename) as config_file:
+            config.read_file(config_file)
+        pwd = config['geoserver']['password']
     except FileNotFoundError:
-        print("Password not given as an argument and no password file found")
-        pwd = getpass.getpass()
+        print("Password not given as an argument and no config file found")
+        pwd = getpass.getpass(prompt="GeoServer password: ")
         
     start = time.time()
 
