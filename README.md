@@ -23,7 +23,7 @@ python update_paituli_stac.py --port <DB-port> --db_host <Database host address>
 
 ### Sentinel
 
-For getting the buckets through the boto3, you need read access to the CSC Project they are located in. Using the scripts on Linux, you need the allas_conf script for accessing Allas. The two CSV-files contain the buckets from these two CSC projects ([first](files/2000290_buckets.csv), [second](files/2001106_buckets.csv))
+For getting the buckets through the boto3, you need read access to the CSC Project they are located in. Using the scripts on Linux, you need the allas_conf script for accessing Allas. The two CSV-files contain the buckets from these two CSC projects ([first](files/sentinel2_in_allas/2000290_buckets.csv), [second](files/sentinel2_in_allas/2001106_buckets.csv))
 
 Create the local STAC files with:
 ```sh
@@ -50,7 +50,7 @@ python update_fmi.py --host <host address> --skip <Collection IDs>
 
 ### GeoCubes
 
-The collection information and translations are located in [karttatasot.csv](files/karttatasot.csv). If new datasets are added to GeoCubes, the translations of these datasets need to be added to `karttatasot.csv` before the script takes them into account.
+The collection information and translations are located in [karttatasot.csv](files/geocubes_finland/karttatasot.csv). If new datasets are added to GeoCubes, the translations of these datasets need to be added to `karttatasot.csv` before the script takes them into account.
 
 Run `geocubes_stac.py` to turn the GeoCubes into STAC
 ```bash
