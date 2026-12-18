@@ -3,13 +3,13 @@ import psycopg2
 import rasterio
 import requests
 import getpass
+import configparser
 import argparse
 import re
 import os
 import json
 import time
 import pystac_client
-import pandas as pd
 from rio_stac.stac import create_stac_item
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
@@ -129,7 +129,7 @@ def get_datasets(collections: list) -> dict:
         Returns a dictionary of the datasets with the associated STAC Collection ID as the key.
     """
 
-    conn = psycopg2.connect(f"host={args.db_host} port={paituli_port} user=paituli-ro password={paituli_pwd} dbname=paituli")
+    conn = psycopg2.connect(**db_params)
 
     with conn.cursor() as curs:
             
@@ -155,11 +155,7 @@ def update_catalog_collection(app_host: str, csc_catalog_client: pystac_client.C
     global added_items_flag
 
     conn = psycopg2.connect(
-        host=args.db_host, 
-        port=paituli_port, 
-        user="paituli-ro", 
-        password=paituli_pwd, 
-        dbname="paituli",
+        **db_params,
         keepalives=1,
         keepalives_idle=30,
         keepalives_interval=10,
@@ -384,7 +380,7 @@ def update_catalog_collection(app_host: str, csc_catalog_client: pystac_client.C
 if __name__ == "__main__":
 
     start = time.time()
-    config_filename = '../passwords.txt'
+    config_filename = '../data_update_config.ini'
     online_data_prefix = "https://www.nic.funet.fi/index/geodata/"
     roihu_data_prefix = "/dataset/project_2019680/"
     media_types = {
@@ -410,30 +406,31 @@ if __name__ == "__main__":
     parser.add_argument("--local", action='store_true')
     parser.add_argument("--add_roihu", action='store_true')
     parser.add_argument("--update_extents", action="store_true")
-    parser.add_argument("--port", type=str, help="Port for the paituli database")
+    parser.add_argument("--port", type=str, help="Port for the paituli database, overrides the config file")
     parser.add_argument("--collections", nargs="+", help="Specific collections to be made", required=True)
     parser.add_argument("--host", type=str, help="Hostname of the selected STAC API", required=True)
-    parser.add_argument("--db_host", type=str, help="Hostname of the Paituli DB", required=True)
+    parser.add_argument("--db_host", type=str, help="Hostname of the Paituli DB, overrides the config file")
 
     args = parser.parse_args()
 
-    if args.port:
-        paituli_port = args.port
-    else:
-        try:
-            config_file = pd.read_csv(config_filename, header=None)
-            paituli_port = config_file.at[5,0]
-        except FileNotFoundError:
-            paituli_port = input("Please provide port: ")
-
+    # [stac_db] holds libpq connection parameters, passed to psycopg2 as is
+    config = configparser.ConfigParser(interpolation=None)
     try:
-        config_file = pd.read_csv(config_filename, header=None)
-        paituli_pwd = config_file.at[6,0]
-        geoserver_pwd = config_file.at[0,0]
+        with open(config_filename) as config_file:
+            config.read_file(config_file)
+        db_params = dict(config['stac_db'])
+        geoserver_pwd = config['geoserver']['password']
     except FileNotFoundError:
-        print("Password not given as an argument and no password file found")
-        paituli_pwd = getpass.getpass(prompt="Paituli password: ")
+        if not args.db_host:
+            parser.error("--db_host is required without a config file")
+        print("Password not given as an argument and no config file found")
+        db_params = {"dbname": "paituli", "user": "paituli-ro",
+                     "password": getpass.getpass(prompt="Paituli password: ")}
         geoserver_pwd = getpass.getpass(prompt="GeoServer password: ")
+    if args.db_host:
+        db_params["host"] = args.db_host
+    if args.port:
+        db_params["port"] = args.port
 
     app_host = f"{args.host}/geoserver/rest/oseo/"
     csc_catalog_client = pystac_client.Client.open(f"{args.host}/geoserver/ogc/stac/v1/", headers={"User-Agent":"update-script"})

@@ -16,7 +16,7 @@ Run `add_roihu_assets.py` to add assets to each Item which have the local Roihu 
 python add_roihu_assets.py --host <Host address> --collection <Collection ID>
 ```
 
-Run `update_paituli_stac.py` to update collection/s. Multiple collections can be given with the `--collections`, but atleast one needs to be given. The host address is given via `--host`. Give the database host address with `--db_host`. The DB port can be given with `--port` or with additional input. Using the `--local` flag, the script checks the local files for new files. Using the `--add_roihu` flag, the script will add Roihu assets for the new Items. Using the `--update_extents` flag, the script will update the Collection Extents even if no Items were added.
+Run `update_paituli_stac.py` to update collection/s. Multiple collections can be given with the `--collections`, but atleast one needs to be given. The host address is given via `--host`. The DB connection and the GeoServer password are read from `../data_update_config.ini`; `--db_host` and `--port` override the DB host and port. Without the file, the script asks for the passwords and `--db_host` is required. Using the `--local` flag, the script checks the local files for new files. Using the `--add_roihu` flag, the script will add Roihu assets for the new Items. Using the `--update_extents` flag, the script will update the Collection Extents even if no Items were added.
 ```bash
 python update_paituli_stac.py --port <DB-port> --db_host <Database host address> --host <Host address> --collections <Collection ID>
 ```
@@ -43,9 +43,9 @@ To turn the FMI's static STAC files into a local STAC Catalog:
 python fmi_to_stac.py
 ```
 
-The update script is these above two scripts combined without needing to save the STAC Catalog locally. To run the update script, you need to provide the host address through the `--host` argument and the GeoServer password via a password-file, through `--pwd` argument or the script will ask it afterwards. If you want to skip some misbehaving Collections, give them via the `--skip` argument.
+The update script is these above two scripts combined without needing to save the STAC Catalog locally. To run the update script, you need to provide the host address through the `--host` argument and the GeoServer password via `../data_update_config.ini`, or the script will ask it afterwards. If you want to skip some misbehaving Collections, give them via the `--skip` argument.
 ```sh
-python update_fmi.py --host <host address> --pwd <GeoServer password> --skip <Collection IDs>
+python update_fmi.py --host <host address> --skip <Collection IDs>
 ```
 
 ### GeoCubes

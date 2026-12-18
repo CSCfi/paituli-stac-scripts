@@ -3,7 +3,7 @@ import requests
 import re
 import argparse
 import getpass
-import pandas as pd
+import configparser
 from urllib.parse import urljoin
 
 from utils.json_convert import convert_json_to_geoserver
@@ -13,16 +13,18 @@ if __name__ == "__main__":
     online_data_prefix = "https://www.nic.funet.fi/index/geodata/"
     roihu_data_prefix = "/dataset/project_2019680/"
     roihu_pattern = "at_roihu"
-    pw_filename = '../passwords.txt'
+    config_filename = '../data_update_config.ini'
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--collections", nargs="+", help="Specific collection", required=True)
     parser.add_argument("--host", type=str, help="Hostname of the selected STAC API", required=True)
 
     args = parser.parse_args()
+    config = configparser.ConfigParser(interpolation=None)
     try:
-        pw_file = pd.read_csv(pw_filename, header=None)
-        pwd = pw_file.at[0,0]
+        with open(config_filename) as config_file:
+            config.read_file(config_file)
+        pwd = config['geoserver']['password']
     except FileNotFoundError:
         print("No password given.")
         pwd = getpass.getpass("GeoServer Password: ")
