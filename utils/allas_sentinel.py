@@ -87,9 +87,9 @@ def get_buckets(client) -> list:
     bucket_information = client.list_buckets()
     buckets = [x['Name'] for x in bucket_information['Buckets'] if re.match(r"Sentinel2(?!.*segments)", x['Name'])]
 
-    first_csv = pd.read_table("files/2000290_buckets.csv", header=None)
+    first_csv = pd.read_table("files/sentinel2_in_allas/2000290_buckets.csv", header=None)
     first_buckets = list(chain.from_iterable(first_csv.to_numpy()))
-    second_csv = pd.read_table("files/2001106_buckets.csv", header=None)
+    second_csv = pd.read_table("files/sentinel2_in_allas/2001106_buckets.csv", header=None)
     second_buckets = list(chain.from_iterable(second_csv.to_numpy()))
     
     buckets = [*buckets, *first_buckets, *second_buckets]

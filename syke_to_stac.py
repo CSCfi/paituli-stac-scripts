@@ -23,14 +23,14 @@ syke_collection_files = [
 
 # --- Load collection from JSON ---
 def load_collection(filename):
-    path = f"{dir_path}/files/{filename}"
+    path = f"{dir_path}/files/syke_eo/{filename}"
     with open(path) as f:
         data = json.load(f)
     return pystac.read_dict(data)
 
 # --- Load CSV with pandas ---
 def load_csv(filename):
-    path = f"{dir_path}/files/{filename}"
+    path = f"{dir_path}/files/syke_eo/{filename}"
     return pd.read_csv(path, delimiter=";")
 
 # --- Parse date string "1.5.1984" -> datetime ---

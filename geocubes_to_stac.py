@@ -122,7 +122,7 @@ if __name__ == "__main__":
         catalog = pystac.Catalog.from_file("Geocubes/catalog.json")
 
     # Information and translations of the GeoCubes
-    collection_csv = pandas.read_csv('files/karttatasot.csv', index_col='Nimi').to_dict('index')
+    collection_csv = pandas.read_csv('files/geocubes_finland/karttatasot.csv', index_col='Nimi').to_dict('index')
 
     for col in collection_csv:
 
